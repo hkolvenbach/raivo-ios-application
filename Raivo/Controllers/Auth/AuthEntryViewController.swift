@@ -134,16 +134,30 @@ class AuthEntryViewController: UIViewController, UIPasscodeFieldDelegate {
     
     /// Verify if the given passcode can unlock the current Realm database
     ///
+    /// Tries the current PBKDF2 iteration count first; if that fails,
+    /// falls back to the legacy count so pre-hardening installs still
+    /// unlock. On a legacy-only match the derived key is returned but
+    /// the on-disk Realm has NOT yet been re-keyed to the harder key —
+    /// callers that succeed after unlock should invoke a rekey step.
+    ///
     /// - Parameter passcode: The passcode to check
     /// - Returns: A tupple containing if the passcode is correct, and the encryption key that was tried
     internal func isCorrectPasscode(_ passcode: String) -> (Bool, Data?) {
         let salt = StorageHelper.shared.getEncryptionPassword()!
 
-        guard let encryptionKey = try? CryptographyHelper.shared.derive(passcode, withSalt: salt) else {
-            return (false, nil)
+        if let currentKey = try? CryptographyHelper.shared.derive(passcode, withSalt: salt),
+           RealmHelper.shared.isCorrectEncryptionKey(currentKey) {
+            return (true, currentKey)
         }
 
-        return (RealmHelper.shared.isCorrectEncryptionKey(encryptionKey), encryptionKey)
+        if let legacyKey = try? CryptographyHelper.shared.derive(passcode, withSalt: salt, legacy: true),
+           RealmHelper.shared.isCorrectEncryptionKey(legacyKey) {
+            // Legacy-strength key still valid; caller should trigger a Realm
+            // re-key to lift the vault to the current iteration count.
+            return (true, legacyKey)
+        }
+
+        return (false, nil)
     }
     
     /// Increase the amount of times the user tried to unlock the application

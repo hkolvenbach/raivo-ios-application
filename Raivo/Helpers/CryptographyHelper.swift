@@ -30,32 +30,50 @@ class CryptographyHelper {
     /// - Note Realm only supports 64 byte keys (which is the reason why 64 bytes were chosen)
     /// - Note Specifications:
     ///         https://realm.io/docs/swift/latest/#encryption
-    public func derive(_ secret: String, withSalt salt: String) throws -> Data {
+    public func derive(_ secret: String, withSalt salt: String, legacy: Bool = false) throws -> Data {
         guard let salt = salt.data(using: .utf8) else {
             throw CryptographyError.derivationFailed("Password contains non UTF-8 characters")
         }
-        
-        return try derive(secret, withSalt: salt)
+
+        return try derive(secret, withSalt: salt, legacy: legacy)
     }
-    
+
+    /// Legacy PBKDF2 iteration count shipped in pre-hardening releases.
+    ///
+    /// Retained so existing installs can still unlock their Realm database
+    /// after upgrading. New KDF derivations use `pbkdf2CurrentRounds`.
+    /// See `derive(_:withSalt:legacy:)` for the migration entry point.
+    public static let pbkdf2LegacyRounds: UInt32 = 50_000
+
+    /// Current PBKDF2 iteration count for new derivations.
+    ///
+    /// Matches the OWASP 2023 Password Storage Cheat Sheet recommendation
+    /// for PBKDF2-HMAC-SHA512 (210 000). Bump on a documented cadence.
+    public static let pbkdf2CurrentRounds: UInt32 = 210_000
+
     /// Use the PBKDF2 key derivation algorithm to derive the given data to a 64 byte encryption key
     ///
     /// - Parameter secret: The secret to derive
     /// - Parameter salt: The salt to use for derivation
+    /// - Parameter legacy: Use `pbkdf2LegacyRounds` (50 000) instead of the
+    ///   current iteration count. Set only from a migration path that first
+    ///   attempts current rounds; new writes must always use the current count.
     /// - Returns: A key based on the secret and salt
     /// - Note Realm only supports 64 byte keys (which is the reason why 64 bytes were chosen)
     /// - Note Specifications:
     ///         https://realm.io/docs/swift/latest/#encryption
-    public func derive(_ secret: String, withSalt salt: Data) throws -> Data {
+    public func derive(_ secret: String, withSalt salt: Data, legacy: Bool = false) throws -> Data {
         let secretArray = secret.utf8.map(Int8.init)
         let saltArray = Array(salt)
-        
+
         let keySize = 64
         var derivedKey = Array<UInt8>(repeating: 0, count: keySize)
-        
+
         let prf = CCPBKDFAlgorithm(kCCPRFHmacAlgSHA512)
-        let pbkdf2Rounds = UInt32(50000)
-        
+        let pbkdf2Rounds: UInt32 = legacy
+            ? CryptographyHelper.pbkdf2LegacyRounds
+            : CryptographyHelper.pbkdf2CurrentRounds
+
         let status = CCCryptorStatus(
             CCKeyDerivationPBKDF(
                 CCPBKDFAlgorithm(kCCPBKDF2),
@@ -65,11 +83,11 @@ class CryptographyHelper {
                 &derivedKey,        keySize
             )
         )
-        
+
         guard status == CCCryptorStatus(kCCSuccess) else {
             throw CryptographyError.derivationFailed("Key derivation failed: (\(status))")
         }
-        
+
         return Data(derivedKey)
     }
     

@@ -36,19 +36,21 @@ The Service Raivo OTP for Apple iOS stores personal data such OTP seeds and the 
 
 #### PIN code
 
-A PIN code must be used to unlock the Service Raivo OTP for Apple iOS on your Apple device (the "Device"). After entering a PIN code, a key will be derived using PBKDF2 based on a combination of your encryption key (that is stored in Secure Enclave) and the given PIN code. Using this derived key, the Service Raivo OTP for Apple iOS tries to decrypt the local database.
+A PIN code must be used to unlock the Service Raivo OTP for Apple iOS on your Apple device (the "Device"). After entering a PIN code, a key will be derived using PBKDF2-HMAC-SHA512 based on a combination of your encryption password (which is stored in the iOS Keychain with `.whenUnlocked` accessibility — an item class that is included in encrypted local device backups) and the given PIN code. Using this derived key, the Service Raivo OTP for Apple iOS tries to decrypt the local database.
 
-*Please note that the confidentiality, integrity and availability of the Service Raivo OTP for Apple iOS, including all your data, can be affected if one gains sufficient privileges (e.g. root privileges) on the Device to read the local database from disk and the encryption key from Secure Enclave.*
+*Please note that the confidentiality, integrity and availability of the Service Raivo OTP for Apple iOS, including all your data, can be affected if one gains sufficient privileges (e.g. root privileges) on the Device to read the local database from disk, or if an attacker obtains an encrypted local backup together with its backup password and can therefore extract the Keychain-stored encryption password.*
+
+An optional biometric unlock convenience cache is additionally stored in the Device's Secure Enclave when the user enables Face ID / Touch ID unlock; this cache is separate from the PBKDF2 salt described above.
 
 #### Synchronisation
 
 ##### Offline (none)
 
-If you choose "Offline (none)" as synchronisation method, none of your data will be sent to a Service Provider. All the data will be stored in a local database on your Device. This data is encrypted with a key that is derived using PBKDF2 based on a combination of your encryption key and PIN code. Your encryption key (that was defined during setup) is stored in Secure Enclave. Your PIN code is not stored on the Device.
+If you choose "Offline (none)" as synchronisation method, none of your data will be sent to a Service Provider. All the data will be stored in a local database on your Device. This data is encrypted with a key that is derived using PBKDF2-HMAC-SHA512 based on a combination of your encryption password and PIN code. Your encryption password (that was defined during setup) is stored in the iOS Keychain with `.whenUnlocked` accessibility. Your PIN code is not stored on the Device.
 
 ##### Apple iCloud
 
-If you choose "Apple iCloud" as synchronisation method, the statements of the "Offline (none)" synchronisation method apply to the local database, with in addition that the data in the local database is sent to CloudKit (a database in Apple iCloud). The data that is sent to CloudKit is encrypted using your encryption key. Your encryption key (that was defined during setup) is stored in Secure Enclave. This allows you to have different PIN codes on different instances of the Service.
+If you choose "Apple iCloud" as synchronisation method, the statements of the "Offline (none)" synchronisation method apply to the local database, with in addition that the data in the local database is sent to CloudKit (a database in Apple iCloud). The data that is sent to CloudKit is encrypted using your encryption password. Your encryption password (that was defined during setup) is stored in the iOS Keychain with `.whenUnlocked` accessibility. This allows you to have different PIN codes on different instances of the Service.
 
 ### Raivo OTP for Apple MacOS
 
