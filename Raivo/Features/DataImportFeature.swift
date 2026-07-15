@@ -33,18 +33,31 @@ class DataImportFeature {
     }
     
     private func deleteFolder(_ folder: URL) {
-        try? FileManager.default.removeItem(atPath: folder.absoluteString)
+        do {
+            try FileManager.default.removeItem(at: folder)
+        } catch CocoaError.fileNoSuchFile {
+            // Already removed — nothing to clean up.
+        } catch {
+            log.error("Could not remove extracted import folder at \(folder.path): \(error.localizedDescription)")
+        }
     }
-    
+
     // Attempts to read a file from a zip; returns its data on success, nil otherwise
     private func readFileFromZip(atPath zipPath: String, fileName: String, password: String) -> Data? {
         guard var destinationPath = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
             log.error("Could not get cache directory")
             return nil
         }
-        
+
         destinationPath = destinationPath.appendingPathComponent("raivo-otp-export")
-    
+
+        // Guarantee the extracted plaintext is removed on every return path.
+        // Previously cleanup was best-effort and only reached on the success
+        // path, AND used `removeItem(atPath:)` with `URL.absoluteString`
+        // (a `file://…` URI, not a filesystem path), which silently failed.
+        // The decrypted OTP JSON therefore remained readable in the cache.
+        defer { deleteFolder(destinationPath) }
+
         do {
             try SSZipArchive.unzipFile(
                 atPath: zipPath,
@@ -57,16 +70,16 @@ class DataImportFeature {
             log.error(error.localizedDescription)
             return nil
         }
-        
+
         let filePath = destinationPath.appendingPathComponent(fileName)
-        
+
         guard FileManager.default.fileExists(atPath: filePath.path) else {
             log.error("Target file does not exist in extracted ZIP archive")
             return nil
         }
-        
+
         var data: Data? = nil
-        
+
         do {
             data = try Data(contentsOf: filePath)
         } catch let error {
@@ -74,9 +87,7 @@ class DataImportFeature {
             log.error(error.localizedDescription)
             return nil
         }
-    
-        deleteFolder(destinationPath.absoluteURL)
-        
+
         return data
     }
     
